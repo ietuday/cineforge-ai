@@ -1,0 +1,10 @@
+package main
+import("context";"flag";"fmt";"os";"os/exec";"os/signal";"path/filepath";"github.com/ietuday/cineforge-ai/internal/cineforge")
+func main(){ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt);defer stop();if e:=run(ctx,os.Args[1:]);e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}
+func run(ctx context.Context,args []string)error{
+ if len(args)==0{return fmt.Errorf("usage: cineforge doctor | plan | render; use command -h for options")};switch args[0]{
+ case "doctor": for _,p:=range []string{"ffmpeg","ffprobe"}{s,e:=exec.LookPath(p);if e!=nil{return e};fmt.Println(p,s)};return nil
+ case "plan": f:=flag.NewFlagSet("plan",flag.ContinueOnError);audio:=f.String("audio","","narration file");images:=f.String("images","","image directory");out:=f.String("out","timeline.json","new timeline JSON");cfg:=f.String("config","","optional JSON configuration");tr:=f.String("transcript","","optional transcript JSON");if e:=f.Parse(args[1:]);e!=nil{return e};if *audio==""||*images==""||f.NArg()!=0{return fmt.Errorf("plan requires --audio and --images")};c:=cineforge.DefaultConfig();if *cfg!=""{if e:=cineforge.LoadJSON(*cfg,&c);e!=nil{return e}};var cues []cineforge.Cue;if *tr!=""{var t cineforge.Transcript;if e:=cineforge.LoadJSON(*tr,&t);e!=nil{return e};cues=t.Segments};d,e:=cineforge.AudioDuration(ctx,*audio);if e!=nil{return e};paths,e:=cineforge.Images(*images);if e!=nil{return e};base:=filepath.Dir(*out);a,e:=cineforge.Relative(base,*audio);if e!=nil{return e};for i,p:=range paths{paths[i],e=cineforge.Relative(base,p);if e!=nil{return e}};t,e:=cineforge.BuildTimeline(a,d,paths,c,cues);if e!=nil{return e};return cineforge.SaveJSON(*out,t)
+ case "render": f:=flag.NewFlagSet("render",flag.ContinueOnError);timeline:=f.String("timeline","timeline.json","timeline JSON");out:=f.String("out","video.mp4","new output MP4");if e:=f.Parse(args[1:]);e!=nil{return e};if f.NArg()!=0{return fmt.Errorf("unexpected arguments")};var t cineforge.Timeline;if e:=cineforge.LoadJSON(*timeline,&t);e!=nil{return e};return cineforge.Render(ctx,t,filepath.Dir(*timeline),*out)
+ default:return fmt.Errorf("unknown command %q",args[0])}
+}

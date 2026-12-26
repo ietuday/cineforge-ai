@@ -1,0 +1,9 @@
+/inputs/
+/outputs/
+/.venv/
+/cineforge
+/cineforge.exe
+__pycache__/
+*.pyc
+.env
+.cineforge-*/
