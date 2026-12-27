@@ -39,8 +39,8 @@ func SaveJSON(path string,v any) error { b,e:=json.MarshalIndent(v,"","  ");if e
 func publishBytes(path string,b []byte) error { f,e:=os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0644);if e!=nil{return e};if _,e=f.Write(b);e!=nil{f.Close();os.Remove(path);return e};if e=f.Close();e!=nil{os.Remove(path)};return e }
 func regular(path string) error {s,e:=os.Stat(path);if e!=nil{return e};if !s.Mode().IsRegular()||s.Size()==0{return fmt.Errorf("not a nonempty regular file: %s",path)};return nil}
 func AudioDuration(ctx context.Context,path string)(float64,error){
- if e:=regular(path);e!=nil{return 0,e}; abs,e:=filepath.Abs(path);if e!=nil{return 0,e}
- out,e:=exec.CommandContext(ctx,"ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=duration:format=duration","-of","json",abs).Output();if e!=nil{return 0,fmt.Errorf("probe audio: %w",e)}
+ if e:=regular(path);e!=nil{return 0,e}; if e:=CheckMediaTools();e!=nil{return 0,e}; abs,e:=filepath.Abs(path);if e!=nil{return 0,e}
+ out,e:=exec.CommandContext(ctx,FFprobePath,"-v","error","-select_streams","a:0","-show_entries","stream=duration:format=duration","-of","json",abs).Output();if e!=nil{return 0,fmt.Errorf("probe audio: %w",e)}
  var p struct{Streams []struct{Duration string};Format struct{Duration string}};if e=json.Unmarshal(out,&p);e!=nil{return 0,e};if len(p.Streams)==0{return 0,errors.New("no audio stream")};for _,s:=range []string{p.Streams[0].Duration,p.Format.Duration}{d,e:=strconv.ParseFloat(s,64);if e==nil&&!math.IsNaN(d)&&!math.IsInf(d,0)&&d>0&&d<=7200{return d,nil}};return 0,errors.New("audio duration must be greater than zero and at most two hours")
 }
 func Images(dir string)([]string,error){entries,e:=os.ReadDir(dir);if e!=nil{return nil,e};var paths []string;for _,f:=range entries {if f.IsDir(){continue};switch strings.ToLower(filepath.Ext(f.Name())){case ".png",".jpg",".jpeg",".webp": p:=filepath.Join(dir,f.Name());if e=regular(p);e!=nil{return nil,e};paths=append(paths,p)}};sort.Strings(paths);if len(paths)==0{return nil,errors.New("no supported images in folder")};return paths,nil}

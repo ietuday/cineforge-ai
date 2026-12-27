@@ -10,10 +10,12 @@ import (
  "strings"
 )
 
+const finalVideoName = "final.mp4"
+
 // Render uses a single FFmpeg process at a time. Chunks are bounded in duration,
 // and the original narration is added only during final assembly.
 func Render(ctx context.Context,t Timeline,base,out string) error {
- if e:=t.Validate();e!=nil{return e}; audio,e:=filepath.Abs(Resolve(base,t.Audio));if e!=nil{return e};d,e:=AudioDuration(ctx,audio);if e!=nil{return e};if math.Abs(d-t.AudioSeconds)>0.01{return fmt.Errorf("audio duration changed; regenerate timeline")}
+ if e:=t.Validate();e!=nil{return e}; if e:=CheckMediaTools();e!=nil{return e}; audio,e:=filepath.Abs(Resolve(base,t.Audio));if e!=nil{return e};d,e:=AudioDuration(ctx,audio);if e!=nil{return e};if math.Abs(d-t.AudioSeconds)>0.01{return fmt.Errorf("audio duration changed; regenerate timeline")}
  for _,s:=range t.Shots {if e=regular(Resolve(base,s.Image));e!=nil{return e}}
  out,e=filepath.Abs(out);if e!=nil{return e};if _,e=os.Lstat(out);!os.IsNotExist(e){return fmt.Errorf("output already exists or inaccessible: %s",out)};if filepath.Ext(out)!=".mp4"{return fmt.Errorf("output must end in .mp4")}
  dir,e:=os.MkdirTemp(filepath.Dir(out),".cineforge-");if e!=nil{return e};defer os.RemoveAll(dir)
@@ -28,11 +30,11 @@ func Render(ctx context.Context,t Timeline,base,out string) error {
  if e=os.WriteFile(filepath.Join(dir,"concat.txt"),[]byte(list.String()),0600);e!=nil{return e}
  args:=[]string{"-f","concat","-safe","1","-i","concat.txt","-i",audio,"-map","0:v:0","-map","1:a:0"}
  if len(t.Captions)>0 {if e=os.WriteFile(filepath.Join(dir,"captions.srt"),[]byte(SRT(t.Captions)),0600);e!=nil{return e};args=append(args,"-vf","setpts=N/FRAME_RATE/TB,subtitles=captions.srt:force_style='FontName=Noto Sans Devanagari,FontSize=20,Outline=2,Alignment=2,MarginV=24'","-c:v","libx264","-preset","fast","-crf",fmt.Sprint(c.CRF),"-pix_fmt","yuv420p")}else{args=append(args,"-c:v","copy")}
- args=append(args,"-af","apad","-c:a","aac","-b:a","160k","-threads",fmt.Sprint(c.Threads),"-t",fmt.Sprintf("%.9f",float64(t.Frames)/float64(c.FPS)),"-movflags","+faststart","final.mp4")
- if e=run(ctx,dir,args...);e!=nil{return fmt.Errorf("final assembly: %w",e)};if e=validateOutput(ctx,filepath.Join(dir,"final.mp4"),t);e!=nil{return e};return os.Link(filepath.Join(dir,"final.mp4"),out)
+ args=append(args,"-af","apad","-c:a","aac","-b:a","160k","-threads",fmt.Sprint(c.Threads),"-t",fmt.Sprintf("%.9f",float64(t.Frames)/float64(c.FPS)),"-movflags","+faststart",finalVideoName)
+ if e=run(ctx,dir,args...);e!=nil{return fmt.Errorf("final assembly: %w",e)};if e=validateOutput(ctx,filepath.Join(dir,finalVideoName),t);e!=nil{return e};return os.Link(filepath.Join(dir,finalVideoName),out)
 }
 func run(ctx context.Context,dir string,args ...string)error{
- prefix:=[]string{"-nostdin","-hide_banner","-loglevel","error","-y","-filter_threads","1","-filter_complex_threads","1"};cmd:=exec.CommandContext(ctx,"ffmpeg",append(prefix,args...)...);cmd.Dir=dir;cmd.Stderr=os.Stderr;return cmd.Run()
+ prefix:=[]string{"-nostdin","-hide_banner","-loglevel","error","-y","-filter_threads","1","-filter_complex_threads","1"};cmd:=exec.CommandContext(ctx,FFmpegPath,append(prefix,args...)...);cmd.Dir=dir;cmd.Stderr=os.Stderr;return cmd.Run()
 }
 func MotionFilter(c Config,s Shot,offset,n int)string{
  // Zoompan processes exactly one still input frame. Global shot progress avoids

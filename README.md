@@ -6,9 +6,9 @@ Turn audio into cinematic stories. Local-first, CPU-friendly motion-comic video 
 
 ## Requirements
 
-- Go 1.22+ (the Go programming language), FFmpeg and FFprobe on PATH.
+- Go 1.22+ (the Go programming language), Linux system FFmpeg at `/usr/bin/ffmpeg` and FFprobe at `/usr/bin/ffprobe`. CineForge deliberately does not resolve these tools through PATH.
 - FFmpeg built with libx264, AAC, zoompan and (for captions) libass; install Noto Sans Devanagari.
-- Ubuntu: `sudo apt install ffmpeg fonts-noto-core`. Install Go 1.22+ using your preferred supported method.
+- Ubuntu: `sudo apt install ffmpeg fonts-noto-core` (system package locations). Other operating systems and custom binary locations are not supported by this MVP. Install Go 1.22+ using your preferred supported method.
 - Python 3.10+ and faster-whisper only for optional transcription. First model download needs network.
 
 ## Quick start
